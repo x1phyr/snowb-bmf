@@ -38,7 +38,8 @@ class Project {
   isPacking = false
 
   text =
-    '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!№;%:?*()_+-=.,/|"\'@#$^&{}[]'
+    // '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!№;%:?*()_+-=.,/|"\'@#$^&{}[]'
+    '0123456789'
 
   glyphs: Map<string, GlyphFont> = new Map()
 
@@ -138,8 +139,62 @@ class Project {
     if (this.idleId) return
     if (this.worker) this.worker.terminate()
     this.isPacking = true
-    const packList = this.rectangleList.sort((a, b) => b.height - a.height)
-    if (!this.layout.auto) {
+    // const packList = this.rectangleList.sort((a, b) => b.height - a.height)
+    const packList = this.rectangleList
+    // TDOO: 顺序排列
+    // (n.usedRectangles.sort((a,b)=>a.letter-b.letter)) && (n.usedRectangles.forEach((ele,idx)=>idx == 0 ? (ele.x = 0) : (ele.x = n.usedRectangles[idx-1].width+n.usedRectangles[idx-1].x))) && false
+    // TOOD: 等宽
+    let seqPack = !this.layout.auto
+    let eqWidth = true
+
+    if (seqPack) {
+      // const list = packList.filter(({ width, height }) => !!(width && height))
+      packList.sort((a, b) => a.letter.charCodeAt(0) - b.letter.charCodeAt(0))
+      let usedRectangles: TextRectangle[] = []
+      let speciWidth: number | undefined = undefined
+      if (!eqWidth) {
+        packList.forEach((rect, idx) => {
+          // usedRectangles.push({
+          //   width: rect.width,
+          //   height: rect.height,
+          //   x: idx === 0 ? rect.x : packList[idx - 1].x + packList[idx - 1].width,
+          //   y: rect.y,
+          //   letter: rect.letter,
+          //   type: rect.type
+          // })
+          rect.x =
+            idx === 0 ? rect.x : packList[idx - 1].x + packList[idx - 1].width
+        })
+        usedRectangles = packList
+      } else {
+        const list = packList.filter(({ width, height }) => !!(width && height))
+        let maxWidth = list.reduce(
+          (max, ele) => (max = Math.max(ele.width, max)),
+          0,
+        )
+        console.log('pack list::')
+        console.log(list)
+        console.log(`max width: ${maxWidth}`)
+        list.forEach((rect, idx) => {
+          usedRectangles.push({
+            // width: rect.width,
+            width: maxWidth,
+            height: rect.height,
+            x: maxWidth * idx + (maxWidth - rect.width) / 2,
+            y: rect.y,
+            letter: rect.letter,
+            type: rect.type,
+          })
+        })
+        speciWidth = usedRectangles.length * maxWidth
+      }
+      console.log(usedRectangles)
+      // const list = usedRectangles.filter(({ width, height }) => !!(width && height))
+      this.setPack(usedRectangles, [], speciWidth)
+
+      this.isPacking = false
+      return
+    } else if (!this.layout.auto) {
       const packer = new GuillotineBinPack<TextRectangle>(
         this.layout.width + this.layout.spacing,
         this.layout.height + this.layout.spacing,
@@ -154,6 +209,7 @@ class Project {
       this.isPacking = false
       return
     }
+
     this.worker = new AutoPacker()
     this.worker.addEventListener(
       'message',
@@ -173,7 +229,12 @@ class Project {
     )
   }
 
-  setPack(list: TextRectangle[], failedList?: TextRectangle[]): void {
+  setPack(
+    list: TextRectangle[],
+    failedList?: TextRectangle[],
+    speciWidth?: number,
+    speciHeight?: number,
+  ): void {
     const imgList = this.glyphImages
     let maxWidth = 0
     let maxHeight = 0
@@ -234,7 +295,11 @@ class Project {
       return
     }
 
-    this.ui.setSize(maxWidth - spacing, maxHeight - spacing)
+    console.log(`${maxWidth} ${maxHeight} ${spacing}`)
+    this.ui.setSize(
+      speciWidth ?? maxWidth - spacing,
+      speciHeight ?? maxHeight - spacing,
+    )
   }
 
   packStyle(): void {
